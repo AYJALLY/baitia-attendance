@@ -1,0 +1,93 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>BAITIA Staff Attendance</title><link rel=manifest href=manifest.json>
+<style>
+*{box-sizing:border-box}:root{--n:#27207a;--r:#cf1f25;--g:#15803d}
+body{margin:0;font-family:system-ui,sans-serif;background:linear-gradient(160deg,#eef0fb,#e8f6ee);color:#17231c;min-height:100vh;text-align:center}
+body::before{content:"";position:fixed;inset:0;background:url(logo.png) center/min(92vw,520px) no-repeat;opacity:.09;pointer-events:none}
+header{position:relative;background:linear-gradient(135deg,var(--n),#3b31a8);color:#fff;padding:14px;border-bottom:6px solid var(--r);border-radius:0 0 24px 24px}
+header img{width:78px;background:#fff;border-radius:50%;padding:4px;display:block;margin:auto}header b{display:block;font-size:1.15em;margin:6px}
+main{position:relative;max-width:560px;margin:auto;padding:12px}
+.c,.hero{background:#ffffffe6;border-radius:18px;padding:16px;margin:12px 0;box-shadow:0 6px 18px #27207a22;overflow-x:auto}.hero{background:var(--g);color:#fff}.hero h1{margin:0;font-size:2.4em}
+button,input,select{font:inherit;padding:12px;border-radius:12px;border:1px solid #bbc8c0;margin:4px;max-width:100%}button{background:var(--g);color:#fff;border:0;font-weight:700}header button{background:var(--r)}
+.c>input,.c>select{width:100%;margin:5px 0}.big{width:100%;font-size:1.25em;padding:18px}label{display:block;margin:6px}
+nav{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}nav button{margin:0;background:#fff;color:var(--n);box-shadow:0 4px 10px #27207a26;font-size:.85em}nav button.on{background:var(--r);color:#fff}nav i{display:block;font-style:normal;font-size:2em}
+table{width:100%;border-collapse:collapse;font-size:.85em}td,th{padding:8px;border-bottom:1px solid #e5ebe7}th{background:var(--n);color:#fff}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:10px}.g .c{margin:0;font-weight:700;font-size:1.6em;color:var(--n)}.warn{background:#fff3cd}
+footer{position:relative;padding:14px;font-size:.85em}
+@media print{header,nav,footer,.np{display:none}body::before{display:none}.card{display:inline-block;margin:8px}.pc .c:not(.card),.pq main>:not(#qf){display:none}}
+</style>
+<header><img src=logo.png alt="School logo"><b>Baitussalam International Academy<br><small>Staff attendance</small></b><button id=sw></button></header><main id=m></main><footer><i>Developed by Al-GSM SOLUTIONS DUTSIN-MA<br>Abdullahi Yusuf 09067872162</i></footer>
+<script src=https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js></script>
+<script src=https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js></script>
+<script>
+const K='baitia',$=i=>document.getElementById(i),v=i=>$(i).value.trim();
+let D=JSON.parse(localStorage.getItem(K)||'null')||{staff:[],rec:{},leave:[],admins:[],audit:[],cfg:{res:'07:00',late:'07:30',closeIn:'08:20',absent:'09:00',close:'14:10',otStart:'14:30',ld:200,ad:500,ot:500,qL:3,qA:2,early:1,lateIn:1,otOn:1,auto:1}};
+D.cfg.qL??=3;D.cfg.qA??=2;D.queries??=[];D.seq??=D.staff.length;
+let me=null,view='gate',tab='Dashboard',cam=null,from,to;
+const save=()=>localStorage.setItem(K,JSON.stringify(D));
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const day=(d=new Date)=>d.toLocaleDateString('en-CA'),hm=()=>new Date().toTimeString().slice(0,5),min=t=>t.split(':')[0]*60+ +t.split(':')[1];
+const log=(what,old='',now='',why='')=>{D.audit.push({at:new Date().toLocaleString(),by:me||'Gate scanner',what,old,now,why});save()};
+const hash=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('baitia'+s)))].map(x=>x.toString(16).padStart(2,'0')).join('');
+const table=(h,r)=>`<div class=c><table><tr>${h.map(x=>'<th>'+x).join('')}${r.map(a=>'<tr>'+a.map(x=>'<td>'+x).join('')).join('')}</table>${r.length?'':'<p>No records yet.</p>'}</div>`;
+const btn=(t,f)=>`<button onclick="${f}">${t}</button>`;
+function info(s,d){const r=D.rec[d+'|'+s.id]||{},c=D.cfg,w=new Date(d+'T12:00').getDay();
+const lv=D.leave.find(l=>l.sid==s.id&&d>=l.from&&d<=l.to&&!(l.back&&d>=l.back));
+let st=r.in?(min(r.in)>min(c.late)?'Late':'Present'):lv?'On leave':(D.holidays||[]).includes(d)?'Holiday':(w%6&&d>=s.added&&(d<day()&&c.auto||d==day()&&c.auto&&hm()>=c.absent)||r.abs)?'Absent':'';
+const om=c.otOn&&r.out&&r.out>c.otStart?min(r.out)-min(c.otStart):0;
+const ded=r.waive?0:st=='Late'?+c.ld:st=='Absent'?+c.ad:0;
+return{r,st,om,ded,pay:r.otOk?Math.round(om/60*c.ot):0}}
+function scan(code){const s=D.staff.find(x=>x.token==code);if(!s)return show('Unknown card');
+const d=day(),t=hm(),c=D.cfg,k=d+'|'+s.id,r=D.rec[k]||{};
+if(!r.in){if(t>c.closeIn)return show('Clock-in closed at '+c.closeIn+'. See the admin.');if(!c.early&&t<c.res)return show('Too early to clock in');if(!c.lateIn&&t>c.late)return show('Late clock-in is off');
+D.rec[k]={...r,in:t,abs:0};D.leave.filter(l=>l.sid==s.id&&!l.back&&d>l.from&&d<=l.to).forEach(l=>{l.back=d;log('Returned from leave: '+s.name,l.to,d)});log('Clock in: '+s.name,'',t);show(`${s.name}: ${t>c.late?'Late':'Present'} at ${t}`)}
+else if(r.out)show(s.name+' already clocked out');else if(min(t)-min(r.in)<30)show(s.name+' already clocked in');
+else{if(t<c.close&&!confirm('Leaving before closing time?'))return;r.out=t;log('Clock out: '+s.name,'',t);show(`${s.name} clocked out at ${t}`)}}
+function show(x){$('msg').textContent=x;speechSynthesis.speak(new SpeechSynthesisUtterance(x))}
+async function flip(){localStorage.face=localStorage.face=='user'?'environment':'user';if(cam){await cam.stop();cam.clear();cam=null}startScan()}
+async function startScan(){if(cam)return;cam=new Html5Qrcode('cam');let last='';try{await cam.start({facingMode:localStorage.face||'environment'},{fps:8,qrbox:220},c=>{if(c!=last){last=c;scan(c);setTimeout(()=>last='',5000)}})}catch(e){cam=null;show('Camera did not start. Allow camera access.')}}
+async function login(){const n=v('n'),p=v('p');if(!n||p.length<4)return alert('Enter a name and a PIN of at least 4 digits');const h=await hash(p);
+if(!D.admins.length){D.admins.push({n,h});me=n;log('First admin created',' ',n);await newCode()}else if(D.admins.some(a=>a.n==n&&a.h==h)){me=n;log('Admin signed in');if(!D.rc)await newCode()}else return alert('Wrong name or PIN');render()}
+async function newCode(){const c=[...crypto.getRandomValues(new Uint8Array(5))].map(x=>x.toString(16).padStart(2,'0')).join('').toUpperCase();D.rc=await hash(c);log('New recovery code created');alert('RECOVERY CODE: '+c+'\nWrite it down and keep it safe. It resets a forgotten PIN.')}
+async function forgot(){const n=prompt('Admin name');if(!n)return;const c=prompt('Recovery code');if(!c)return;const a=D.admins.find(a=>a.n==n.trim());if(!a||!D.rc||await hash(c.trim().toUpperCase())!=D.rc)return alert('Name or recovery code is wrong');const p=prompt('New PIN (4+ digits)');if(!p||p.length<4)return alert('PIN not changed');a.h=await hash(p);me=a.n;log('PIN reset with recovery code');await newCode();render()}
+function del(i){const s=D.staff[i];if(!confirm('Delete '+s.name+'? Past records are kept for audit.'))return;s.del=s.off=true;log('Staff deleted','',s.name);render()}
+function month(s){const r={late:[],abs:[]},m=day().slice(0,8);for(let n=1;n<=+day().slice(8);n++){const d=m+String(n).padStart(2,'0'),x=info(s,d);if(x.st=='Late')r.late.push(d);if(x.st=='Absent')r.abs.push(d)}return r}
+function issue(sid){const s=D.staff.find(x=>x.id==sid),m=month(s);D.queries.push({id:Date.now(),sid,date:day(),...m,status:'Issued'});log('Query issued','',s.name);render()}
+function form(i){const q=D.queries[i],s=D.staff.find(x=>x.id==q.sid),line='<p>'+'_'.repeat(36)+'</p>';$('qf').innerHTML=`<div class=c><img src=logo.png width=90><h3>Baitussalam International Academy</h3><h3>STAFF ATTENDANCE QUERY</h3><p>Date: ${q.date}<br>Name: <b>${esc(s.name)}</b><br>Staff ID: ${esc(s.no)}</p><p>You were late ${q.late.length} time(s): ${q.late.join(', ')||'none'}<br>You were absent ${q.abs.length} time(s): ${q.abs.join(', ')||'none'}</p><p>Please explain in writing within 48 hours.</p><p><b>Staff explanation</b></p>${q.reply?'<p>'+esc(q.reply)+'</p>':line+line+line}<p>Staff signature and date</p>${line}<p><b>Head's decision</b></p>${q.decision?'<p>'+esc(q.decision)+'</p>':line}<p>Head's signature and date</p>${line}</div>`;document.body.className='pq';setTimeout(print,300)}
+function answer(i){const q=D.queries[i],a=prompt('Staff explanation',q.reply||'');if(a===null)return;const b=prompt('Head decision (empty if not decided)',q.decision||'');if(b===null)return;q.reply=a;q.decision=b;q.status=b?'Closed':'Answered';log('Query updated','',q.status);render()}
+onafterprint=()=>document.body.className='';
+function addStaff(){const name=v('sn');if(!name)return;D.staff.push({id:Date.now(),name,no:'BAITIA/'+String(++D.seq).padStart(3,'0'),added:day(),token:crypto.randomUUID()});log('Staff added','',name);render()}
+function remove(i){const s=D.staff[i];if(!s.off&&!confirm('Deactivate '+s.name+'?'))return;s.off=!s.off;log('Staff '+(s.off?'deactivated: ':'reactivated: ')+s.name);render()}
+function cards(){document.body.className='pc';$('qr').innerHTML='';D.staff.filter(s=>!s.off).forEach(s=>{const e=document.createElement('div');e.className='card c';e.innerHTML=`<img src=logo.png width=60><br><b>${esc(s.name)}</b><br>${esc(s.no)}<p></p>`;$('qr').append(e);new QRCode(e.querySelector('p'),{text:s.token,width:140,height:140})});setTimeout(print,500)}
+function fix(sid,d,f){const s=D.staff.find(x=>x.id==sid),k=d+'|'+sid,r=D.rec[k]||{},old=r[f]??'';
+let n=f=='in'||f=='out'?prompt('Time (HH:MM, empty to clear)',old):old?0:1;if(n===null)return;if((f=='in'||f=='out')&&n&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(n))return alert('Use HH:MM, for example 07:15');
+const why=prompt('Reason for this change');if(!why)return;D.rec[k]={...r,[f]:n};log(`${f} changed: ${s.name}, ${d}`,String(old),String(n),why);render()}
+function addLeave(){const l={id:Date.now(),sid:+v('ls'),type:v('lt'),from:v('lf'),to:v('lu'),why:v('lw')};if(!l.sid||!l.from||l.to<l.from||!l.why)return alert('Fill all leave fields correctly');D.leave.push(l);log('Leave approved: '+D.staff.find(s=>s.id==l.sid).name,'',`${l.type} ${l.from} to ${l.to}`,l.why);render()}
+function setCfg(k,val){const o=D.cfg[k];const why=prompt('Reason for this change');if(why){D.cfg[k]=val;log('Setting changed: '+k,String(o),String(val),why)}render()}
+function totals(){return D.staff.map(s=>{let p=0,l=0,a=0,lv=0,om=0,ded=0,pay=0;for(let d=new Date(from+'T12:00');day(d)<=to&&day(d)<=day();d.setDate(d.getDate()+1)){const x=info(s,day(d));if(s.off&&!x.r.in)continue;p+=x.st=='Present';l+=x.st=='Late';a+=x.st=='Absent';lv+=x.st=='On leave';om+=x.om;ded+=x.ded;pay+=x.pay}return s.del&&!(p+l)?null:[s.name,p,l,a,lv,(om/60).toFixed(1),ded,pay,pay-ded]}).filter(Boolean)}
+const RH=['Staff','Present','Late','Absent','Leave','OT hrs','Deduct ₦','OT pay ₦','Net ₦'];
+function file(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text]));a.download=name;a.click()}
+const csv=(n,rows)=>file(n,'\ufeff'+rows.map(r=>r.map(x=>{x=String(x??'');if(/^[=+@]/.test(x))x="'"+x;return'"'+x.replace(/"/g,'""')+'"'}).join()).join('\n'));
+function restore(f){f.text().then(t=>{const n=JSON.parse(t);if(!n.staff||!n.cfg||!confirm('Replace all data with this backup?'))return;D=n;log('Backup restored','',f.name);render()}).catch(()=>alert('This is not a valid backup file'))}
+function period(n){to=day();const d=new Date;if(n=='w')d.setDate(d.getDate()-(d.getDay()+6)%7);else d.setDate(1);if(n=='y')d.setMonth(0);from=day(d);render()}
+const field=(i,t='text',h='')=>`<input id=${i} type=${t} placeholder="${h}">`;
+const IC={Dashboard:'📊',Staff:'👥',Records:'🗓️',Leave:'🌴',Queries:'📝',Reports:'📈',Settings:'⚙️',Audit:'🛡️',Help:'❓'};
+function backup(){D.last=Date.now();log('Backup downloaded');file('baitia-backup-'+day()+'.json',JSON.stringify(D));render()}
+function holiday(){const d=v('hd');if(!d)return;D.holidays=D.holidays||[];const i=D.holidays.indexOf(d);i<0?D.holidays.push(d):D.holidays.splice(i,1);log(i<0?'Holiday added':'Holiday removed','',d);render()}
+const pages={
+Queries(){const c=D.cfg,due=D.staff.filter(s=>!s.off).map(s=>[s,month(s)]).filter(([s,m])=>(m.late.length>=+c.qL||m.abs.length>=+c.qA)&&!D.queries.some(q=>q.sid==s.id&&q.date.slice(0,7)==day().slice(0,7)));return`<p>Due after ${c.qL} late or ${c.qA} absent days in a month.</p>`+table(['Due for query','Late','Absent',''],due.map(([s,m])=>[esc(s.name),m.late.length,m.abs.length,btn('Issue',`issue(${s.id})`)]))+table(['Query','Status',''],D.queries.map((q,i)=>[esc(D.staff.find(s=>s.id==q.sid)?.name)+'<br>'+q.date,q.status,btn('Print form',`form(${i})`)+btn('Record reply',`answer(${i})`)]))+'<div id=qf></div>'},
+Help(){return`<div class=c><h3>Every morning</h3><p>Open the app, tap <b>Scan QR</b>, and each teacher shows their card. Clock-in closes at ${D.cfg.closeIn}.</p><h3>At closing</h3><p>Scan the same card again, from ${D.cfg.close}.</p><h3>Leave or a missed scan</h3><p>Use <b>Leave</b>, or <b>Records</b> to correct a time and give a reason.</p><h3>Every Friday</h3><p>Settings → Download backup. Send the file to a second device.</p><h3>New phone or lost data</h3><p>Open the app, create an admin, then Settings → Restore.</p><h3>Camera not working</h3><p>Allow camera access for the site in Chrome settings, then reopen.</p></div>${btn('Print this guide','print()')}`},
+Dashboard(){const x=D.staff.filter(s=>!s.off).map(s=>[s,info(s,day())]),n=q=>x.filter(a=>a[1].st==q).length;return(Date.now()-(D.last||0)>6048e5?`<div class="c warn">⚠️ No backup in the last 7 days. ${btn('Back up now','backup()')}</div>`:'')+`<div class=g>${['Present','Late','Absent','On leave'].map(q=>`<div class=c>${n(q)}<br>${q}</div>`).join('')}</div>`+table(['Staff','Status','In','Out'],x.map(([s,i])=>[esc(s.name),i.st||'Not yet',i.r.in||'',i.r.out||'']))},
+Staff(){return`<div class="c np">${field('sn','text','Full name')}<p>Staff ID is created automatically</p>${btn('Add staff','addStaff()')}${btn('Print QR cards','cards()')}</div>`+table(['Name','ID',''],D.staff.map((s,i)=>s.del?null:[esc(s.name),esc(s.no),btn(s.off?'Reactivate':'Deactivate',`remove(${i})`)+btn('Delete',`del(${i})`)]).filter(Boolean))+'<div id=qr></div>'},
+Records(){const d=window.rd||day();return`<input type=date value=${d} onchange="rd=this.value;render()">`+table(['Staff','Status','In','Out','OT min','Actions'],D.staff.filter(s=>!s.del).map(s=>{const i=info(s,d),b=(t,f)=>btn(t,`fix(${s.id},'${d}','${f}')`);return[esc(s.name),i.st,i.r.in||'',i.r.out||'',i.om,b('In','in')+b('Out','out')+b(i.r.waive?'Unwaive':'Waive','waive')+(i.om?b(i.r.otOk?'Cancel OT':'Approve OT','otOk'):'')]}))},
+Leave(){return`<div class=c><select id=ls>${D.staff.filter(s=>!s.del).map(s=>`<option value=${s.id}>${esc(s.name)}`).join('')}</select><select id=lt><option>Sick<option>Casual<option>Annual<option>Maternity/paternity<option>Official duty</select><label>From ${field('lf','date')}</label><label>To ${field('lu','date')}</label>${field('lw','text','Reason')}${btn('Approve leave','addLeave()')}</div>`+table(['Staff','Type','From','To','Returned'],D.leave.map(l=>[esc(D.staff.find(s=>s.id==l.sid)?.name),l.type,l.from,l.to,l.back||'']))},
+Reports(){const r=totals();return`<div class=c>${btn('This week',"period('w')")}${btn('This month',"period('m')")}${btn('This year',"period('y')")}<br><input type=date value=${from} onchange="from=this.value;render()"><input type=date value=${to} onchange="to=this.value;render()">${btn('Export CSV','csv("report.csv",[RH,...totals()])')}${btn('Print / PDF','print()')}</div>`+table(RH,r.map(a=>[esc(a[0]),...a.slice(1)]))},
+Settings(){const c=D.cfg;return`<div class=c>Public holiday: ${field('hd','date')}${btn('Add / remove','holiday()')}<br>${(D.holidays||[]).join(', ')}</div>`+'<div class=c>'+[['res','Resumption'],['late','Late after'],['closeIn','Clock-in closes'],['absent','Absence start'],['close','Closing'],['otStart','Overtime start'],['ld','Late deduction ₦'],['ad','Absence deduction ₦'],['ot','Overtime ₦/hour'],['qL','Query after late days'],['qA','Query after absent days']].map(([k,t])=>`<label>${t} <input type=${k.length<3&&k!='res'?'number':'time'} value="${c[k]}" onchange="setCfg('${k}',this.value)"></label>`).join('')+[['early','Allow early clock-in'],['lateIn','Allow late clock-in'],['otOn','Allow overtime'],['auto','Auto-mark absent']].map(([k,t])=>`<label><input type=checkbox ${c[k]?'checked':''} onchange="setCfg('${k}',+this.checked)"> ${t}</label>`).join('')+`</div><div class=c>${btn('Download backup','backup()')} Restore <input type=file accept=.json onchange="restore(this.files[0])"></div><div class=c>${field('an','text','New admin name')}${field('ap','password','PIN')}${btn('Add admin','addAdmin()')}${btn('New recovery code','newCode()')}</div>`},
+Audit(){return btn('Export CSV','csv("audit.csv",[["When","Who","Change","Old","New","Reason"],...D.audit.map(a=>Object.values(a))])')+table(['When','Who','Change','Old → new','Reason'],[...D.audit].reverse().slice(0,200).map(a=>[a.at,esc(a.by),esc(a.what),esc(a.old+' → '+a.now),esc(a.why)]))}};
+async function addAdmin(){const n=v('an'),p=v('ap');if(!n||p.length<4||D.admins.some(a=>a.n==n))return alert('Use a new name and a 4+ digit PIN');D.admins.push({n,h:await hash(p)});log('Admin added','',n);render()}
+function render(){$('sw').textContent=view=='gate'?'Admin':'Exit admin';
+$('m').innerHTML=view=='gate'?`<div class=hero><h1 id=clk></h1>${new Date().toDateString()}</div><div class=c id=cam></div><button class=big onclick=startScan()>Scan QR to clock in or out</button><button onclick=flip()>Switch front / back camera</button><h2 id=msg></h2>`:!me?`<div class=c><h2>${D.admins.length?'Admin sign in':'Create the first admin'}</h2>${field('n','text','Name')}${field('p','password','PIN')}<button class=big onclick=login()>Continue</button>${D.admins.length?btn('Forgot PIN?','forgot()'):''}</div>`:`<nav>${Object.keys(IC).map(p=>`<button class="${p==tab?'on':''}" onclick="tab='${p}';render()"><i>${IC[p]}</i>${p}</button>`).join('')}</nav><h2>${IC[tab]} ${tab}</h2>${pages[tab]()}`;tick()}
+function tick(){if($('clk'))$('clk').textContent=new Date().toLocaleTimeString()}
+$('sw').onclick=async()=>{if(cam){await cam.stop();cam=null}view=view=='gate'?'admin':'gate';me=null;render()};
+period('m');setInterval(tick,1000);if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+</script></html>
